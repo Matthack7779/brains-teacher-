@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Pocket Trainer Studio</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Verified TensorFlow.js & Pretrained Feature Extractors -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4/dist/knn-classifier.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/speech-commands@0.5.4/dist/speech-commands.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div id="appShell" class="app-shell">
+    <!-- Sticky Top Studio Bar -->
+    <header class="studio-header">
+      <div class="header-top-row">
+        <div class="brand-cluster">
+          <div class="brand-emblem" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" stroke="currentColor" stroke-width="1.8" fill="rgba(16,185,129,0.14)"/>
+              <circle cx="12" cy="12" r="3.4" stroke="#38BDF8" stroke-width="1.8"/>
+              <path d="M12 2v5M21 7l-4.5 2.5M21 17l-4.5-2.5M12 22v-5M3 17l4.5-2.5M3 7l4.5 2.5" stroke="currentColor" stroke-width="1.4" opacity="0.7"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 class="brand-title">Pocket Trainer Studio</h1>
+            <div class="engine-telemetry">
+              <span id="backendBadge" class="telemetry-pill pill-loading">Init TF.js…</span>
+              <span id="tensorCountBadge" class="telemetry-pill pill-neutral">0 tensors</span>
+            </div>
+          </div>
+        </div>
+
+        <button id="keepAwakeBtn" class="awake-toggle" type="button" aria-pressed="false" title="Keep Screen Awake">
+          <span class="awake-dot" aria-hidden="true"></span>
+          <span id="keepAwakeLabel">Awake</span>
+        </button>
+      </div>
+
+      <!-- Mode Switcher: Image / Video | Audio -->
+      <div class="mode-switcher" role="tablist" aria-label="Dataset Modality">
+        <button id="modeImageBtn" class="mode-btn active" type="button" role="tab" aria-selected="true" data-mode="image">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.2"/><path d="M8 5l1.5-2h5L16 5"/></svg>
+          <span>Image / Video</span>
+        </button>
+        <button id="modeAudioBtn" class="mode-btn" type="button" role="tab" aria-selected="false" data-mode="audio">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>
+          <span>Audio</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Status / Toast Banner -->
+    <div id="toastBanner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Main Scrollable Studio Workspace -->
+    <main class="studio-main">
+
+      <!-- ==================== TAB 1: COLLECT ==================== -->
+      <section id="tabCollect" class="tab-panel active" aria-label="Data Collection">
+        <!-- Model Extractor Loading Banner -->
+        <div id="backboneStatusCard" class="status-banner-card">
+          <div class="status-spinner" id="backboneSpinner"></div>
+          <div class="status-banner-text">
+            <strong id="backboneStatusTitle">Loading MobileNetV2 Feature Extractor…</strong>
+            <span id="backboneStatusSub">Cached locally by WebView after first download. Zero cloud data sent.</span>
+          </div>
+          <button id="retryBackboneBtn" class="btn-chip hidden" type="button">Retry</button>
+        </div>
+
+        <!-- Active Capture Dock (Embedded Camera or Mic Recorder for Selected Class) -->
+        <div id="captureDock" class="capture-dock hidden">
+          <div class="capture-dock-header">
+            <div class="dock-title-wrap">
+              <span class="dock-live-dot"></span>
+              <span id="captureDockTitle">Capturing for Class 1</span>
+            </div>
+            <button id="closeCaptureDockBtn" class="icon-btn" type="button" aria-label="Close capture panel">✕</button>
+          </div>
+
+          <!-- Image Camera Sub-panel -->
+          <div id="cameraCaptureArea" class="capture-subarea hidden">
+            <div class="camera-stage">
+              <video id="collectVideo" autoplay playsinline muted></video>
+              <div id="burstOverlay" class="burst-overlay hidden">BURST • <span id="burstCountLabel">0</span></div>
+              <button id="flipCollectCamBtn" class="cam-overlay-btn" type="button" aria-label="Flip Front or Rear Camera">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+                <span>Flip</span>
+              </button>
+            </div>
+            <div class="capture-action-row">
+              <button id="singleSnapBtn" class="btn-secondary" type="button">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>
+                <span>Tap Photo</span>
+              </button>
+              <button id="holdBurstBtn" class="btn-primary hold-btn" type="button">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span>Hold to Burst</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Audio Mic Sub-panel -->
+          <div id="audioCaptureArea" class="capture-subarea hidden">
+            <div class="audio-stage">
+              <canvas id="collectWaveCanvas" class="wave-canvas"></canvas>
+              <div class="volume-meter-row">
+                <span class="meter-label">MIC LEVEL</span>
+                <div class="volume-track">
+                  <div id="collectVolumeFill" class="volume-fill"></div>
+                </div>
+                <span id="collectRecordTimer" class="meter-value">Ready</span>
+              </div>
+            </div>
+            <div class="capture-action-row">
+              <button id="recordOneSecBtn" class="btn-secondary" type="button">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>
+                <span>Record 1s Clip</span>
+              </button>
+              <button id="holdRecordAudioBtn" class="btn-primary hold-btn" type="button">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/></svg>
+                <span>Hold Continuous</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dataset Summary Strip -->
+        <div class="section-header-row">
+          <div>
+            <h2 class="section-title">Classes &amp; Samples</h2>
+            <p id="datasetSummaryText" class="section-subtitle">0 total samples across 2 classes</p>
+          </div>
+          <button id="addClassBtn" class="btn-chip btn-chip-primary" type="button">+ Add Class</button>
+        </div>
+
+        <!-- Dynamic Class Cards Container -->
+        <div id="classList" class="class-list"></div>
+
+        <!-- Quick Next Step CTA -->
+        <div class="cta-footer-card">
+          <div class="cta-footer-info">
+            <strong>Ready to train?</strong>
+            <span>Collect at least 4 samples per class (2+ classes) for stratified validation.</span>
+          </div>
+          <button id="goToTrainBtn" class="btn-primary" type="button">Configure &amp; Train →</button>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: TRAIN & EVOLVE ==================== -->
+      <section id="tabTrain" class="tab-panel" aria-label="Model Training and Evolution">
+        <!-- Section 3: Training Method Selector -->
+        <div class="studio-card">
+          <div class="card-header-row">
+            <div>
+              <h2 class="section-title">Training Method</h2>
+              <p class="section-subtitle">Choose how to build or evolve your on-device model</p>
+            </div>
+          </div>
+
+          <div id="methodSelectorGrid" class="method-grid" role="radiogroup" aria-label="Training Method">
+            <button class="method-card" type="button" data-method="knn">
+              <div class="method-top">
+                <span class="method-badge badge-cyan">Zero Wait</span>
+                <span class="method-radio"></span>
+              </div>
+              <strong class="method-name">Instant KNN</strong>
+              <p class="method-desc">Nearest-neighbor matching on cached MobileNet/FFT embeddings.</p>
+            </button>
+
+            <button class="method-card active" type="button" data-method="linear">
+              <div class="method-top">
+                <span class="method-badge badge-emerald">Lightweight</span>
+                <span class="method-radio"></span>
+              </div>
+              <strong class="method-name">Fast Linear Head</strong>
+              <p class="method-desc">Single Dense + Softmax classifier trained on cached embeddings.</p>
+            </button>
+
+            <button class="method-card" type="button" data-method="mlp">
+              <div class="method-top">
+                <span class="method-badge badge-indigo">Custom Arch</span>
+                <span class="method-radio"></span>
+              </div>
+              <strong class="method-name">Deep Custom MLP</strong>
+              <p class="method-desc">Dense → BatchNorm/Dropout → Dense → Softmax with custom units &amp; activation.</p>
+            </button>
+
+            <button class="method-card" type="button" data-method="augmented">
+              <div class="method-top">
+                <span class="method-badge badge-teal">Generalizes</span>
+                <span class="method-radio"></span>
+              </div>
+              <strong class="method-name">Robust Augmented</strong>
+              <p class="method-desc">Generates flipped/jittered images or gain/noise audio variations automatically.</p>
+            </button>
+
+            <button class="method-card method-card-full" type="button" data-method="evolution">
+              <div class="method-top">
+                <span class="method-badge badge-amber">Auto-Evolve • Rewards &amp; Demerits</span>
+                <span class="method-radio"></span>
+              </div>
+              <strong class="method-name">Self-Improving Evolution Mode</strong>
+              <p class="method-desc">Runs continuous Champion vs. Challenger generations, mutating DNA and scoring on unseen validation data.</p>
+            </button>
+          </div>
+        </div>
+
+        <!-- MLP Custom Architecture Options (Visible for Deep MLP & Robust Augmented) -->
+        <div id="mlpOptionsCard" class="studio-card hidden">
+          <h3 class="card-title-sm">Neural Head Architecture</h3>
+          <div class="param-grid">
+            <div class="param-field">
+              <label for="mlpUnitsSelect">Hidden Units</label>
+              <select id="mlpUnitsSelect" class="studio-select">
+                <option value="32">32 units</option>
+                <option value="64">64 units</option>
+                <option value="128" selected>128 units</option>
+                <option value="256">256 units</option>
+              </select>
+            </div>
+            <div class="param-field">
+              <label for="mlpActivationSelect">Activation</label>
+              <select id="mlpActivationSelect" class="studio-select">
+                <option value="relu" selected>ReLU</option>
+                <option value="elu">ELU</option>
+                <option value="swish">Swish</option>
+              </select>
+            </div>
+            <div class="param-field">
+              <label for="mlpDropoutInput">Dropout: <strong id="mlpDropoutVal">0.25</strong></label>
+              <input id="mlpDropoutInput" type="range" min="0" max="0.6" step="0.05" value="0.25" />
+            </div>
+            <div class="param-field" id="augStrengthField">
+              <label for="augFactorSelect">Augmentations / Sample</label>
+              <select id="augFactorSelect" class="studio-select">
+                <option value="2" selected>2× variations</option>
+                <option value="3">3× variations</option>
+                <option value="4">4× variations</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 4: Collapsible Training Parameters -->
+        <details id="trainingParamsAccordion" class="studio-card accordion-card">
+          <summary class="accordion-summary">
+            <div>
+              <h3 class="card-title-sm">Training Parameters</h3>
+              <span id="paramsCompactSummary" class="section-subtitle">30 epochs • Batch 16 • LR 0.001 • Adam • 20% Val</span>
+            </div>
+            <span class="accordion-chevron" aria-hidden="true">▾</span>
+          </summary>
+
+          <div class="accordion-body">
+            <div class="param-grid">
+              <div class="param-field">
+                <label for="epochsRange">Epochs: <strong id="epochsVal">30</strong></label>
+                <input id="epochsRange" type="range" min="5" max="200" step="1" value="30" />
+              </div>
+
+              <div class="param-field">
+                <label for="stepsPerEpochInput">Steps / Epoch <span class="hint-inline">(0 = Auto)</span></label>
+                <input id="stepsPerEpochInput" class="studio-input" type="number" min="0" max="100" value="0" />
+              </div>
+
+              <div class="param-field">
+                <label for="batchSizeSelect">Batch Size</label>
+                <select id="batchSizeSelect" class="studio-select">
+                  <option value="8">8</option>
+                  <option value="16" selected>16</option>
+                  <option value="32">32</option>
+                  <option value="64">64</option>
+                </select>
+              </div>
+
+              <div class="param-field">
+                <label for="learningRateSelect">Learning Rate</label>
+                <select id="learningRateSelect" class="studio-select">
+                  <option value="0.0001">0.0001</option>
+                  <option value="0.0003">0.0003</option>
+                  <option value="0.001" selected>0.001</option>
+                  <option value="0.003">0.003</option>
+                  <option value="0.005">0.005</option>
+                  <option value="0.01">0.01</option>
+                </select>
+              </div>
+
+              <div class="param-field">
+                <label for="optimizerSelect">Optimizer</label>
+                <select id="optimizerSelect" class="studio-select">
+                  <option value="adam" selected>Adam</option>
+                  <option value="rmsprop">RMSprop</option>
+                  <option value="sgd">SGD</option>
+                </select>
+              </div>
+
+              <div class="param-field">
+                <label for="valSplitRange">Stratified Val Split: <strong id="valSplitVal">20%</strong></label>
+                <input id="valSplitRange" type="range" min="10" max="40" step="5" value="20" />
+              </div>
+            </div>
+
+            <div class="early-stop-row">
+              <label class="switch-label">
+                <input id="earlyStopToggle" type="checkbox" checked />
+                <span>Early Stopping Patience</span>
+              </label>
+              <div class="patience-input-wrap">
+                <input id="earlyStopPatienceInput" class="studio-input studio-input-sm" type="number" min="2" max="30" value="6" />
+                <span class="hint-inline">epochs</span>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- Standard Training Action Card (Hidden when Evolution Mode is selected) -->
+        <div id="standardTrainControls" class="studio-card">
+          <div class="train-action-row">
+            <button id="startTrainBtn" class="btn-primary btn-lg" type="button">Train Model</button>
+            <button id="stopTrainBtn" class="btn-danger hidden" type="button">Stop</button>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-header">
+              <span id="trainStatusText">Idle — ready to train</span>
+              <span id="trainMetricSummary" class="mono-text">—</span>
+            </div>
+            <div class="progress-track">
+              <div id="trainProgressBar" class="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 5: Live Evolution Dashboard (Visible when Evolution Mode is selected) -->
+        <div id="evolutionDashboard" class="studio-card evolution-card hidden">
+          <div class="card-header-row">
+            <div>
+              <h2 class="section-title">Evolution Engine</h2>
+              <p class="section-subtitle">Champion vs. Challenger continuous self-improvement</p>
+            </div>
+            <span id="evoStateBadge" class="telemetry-pill pill-neutral">Standby</span>
+          </div>
+
+          <div class="evo-controls-row">
+            <button id="evoStartBtn" class="btn-primary" type="button">▶ Start Evolution</button>
+            <button id="evoPauseBtn" class="btn-secondary hidden" type="button">❚❚ Pause</button>
+            <button id="evoStopBtn" class="btn-danger hidden" type="button">■ Stop</button>
+          </div>
+
+          <div class="evo-limit-row">
+            <label for="evoMaxGenInput">Max Generations <span class="hint-inline">(0 = Unlimited)</span></label>
+            <input id="evoMaxGenInput" class="studio-input studio-input-sm" type="number" min="0" max="999" value="0" />
+          </div>
+
+          <!-- KPI Readouts -->
+          <div class="kpi-grid">
+            <div class="kpi-tile">
+              <span class="kpi-label">Generation</span>
+              <strong id="evoGenVal" class="kpi-value mono-text">0</strong>
+            </div>
+            <div class="kpi-tile kpi-highlight">
+              <span class="kpi-label">Champion Fitness</span>
+              <strong id="evoChampFitnessVal" class="kpi-value mono-text">—</strong>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Champ Val Acc</span>
+              <strong id="evoChampAccVal" class="kpi-value mono-text">—</strong>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Challenger Now</span>
+              <strong id="evoChallengerStatus" class="kpi-value kpi-value-sm">Waiting</strong>
+            </div>
+          </div>
+
+          <!-- Champion DNA Chips -->
+          <div class="dna-panel">
+            <div class="dna-panel-title">Champion DNA (Hyperparameters)</div>
+            <div id="evoDnaChips" class="dna-chips">
+              <span class="dna-chip">Not evolved yet</span>
+            </div>
+          </div>
+
+          <!-- Fitness-over-Generations Graph -->
+          <div class="chart-card-inner">
+            <div class="chart-header">
+              <span class="chart-title">Fitness Over Generations</span>
+              <div class="chart-legend">
+                <span class="legend-item"><i class="dot dot-emerald"></i>Champion</span>
+                <span class="legend-item"><i class="dot dot-amber"></i>Challenger</span>
+              </div>
+            </div>
+            <canvas id="fitnessChartCanvas" class="studio-canvas"></canvas>
+          </div>
+
+          <!-- Reward / Demerit Formula Legend -->
+          <details class="formula-details">
+            <summary>Reward &amp; Demerit Scoring Rules</summary>
+            <div class="formula-grid">
+              <div class="formula-pos">+100 × Val Accuracy</div>
+              <div class="formula-pos">+20 × (1 / (1 + Val Loss))</div>
+              <div class="formula-pos">+10 Confidence Margin Bonus</div>
+              <div class="formula-pos">+5 Parameter Efficiency Bonus</div>
+              <div class="formula-neg">-40 × Overfit Gap (&gt;10%)</div>
+              <div class="formula-neg">-25 × High-Conf Wrong (&gt;80%)</div>
+              <div class="formula-neg">-50 Class Collapse Penalty</div>
+              <div class="formula-neg">-10 Stagnation (3-epoch loss rise)</div>
+            </div>
+          </details>
+
+          <!-- Scrollable Reward / Demerit Event Log -->
+          <div class="evo-log-wrap">
+            <div class="chart-header">
+              <span class="chart-title">Reward / Demerit Event Log</span>
+              <button id="clearEvoLogBtn" class="btn-text-xs" type="button">Clear Log</button>
+            </div>
+            <div id="evoLogList" class="evo-log-list">
+              <div class="evo-log-empty">Start Evolution Mode to watch live Champion vs. Challenger scoring.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real-time Loss & Accuracy Chart (Canvas-Based) -->
+        <div class="studio-card">
+          <div class="chart-header">
+            <span class="chart-title">Epoch Loss &amp; Accuracy</span>
+            <div class="chart-legend">
+              <span class="legend-item"><i class="dot dot-emerald"></i>Val Acc</span>
+              <span class="legend-item"><i class="dot dot-cyan"></i>Train Acc</span>
+              <span class="legend-item"><i class="dot dot-rose"></i>Val Loss</span>
+              <span class="legend-item"><i class="dot dot-amber"></i>Train Loss</span>
+            </div>
+          </div>
+          <canvas id="lossAccChartCanvas" class="studio-canvas"></canvas>
+          <div id="epochStatsStrip" class="epoch-stats-strip mono-text">No training epochs recorded yet.</div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: LIVE TEST & SAVED MODELS ==================== -->
+      <section id="tabTest" class="tab-panel" aria-label="Live Test and Offline Models">
+        <!-- Active Model Status Card -->
+        <div class="studio-card">
+          <div class="card-header-row">
+            <div>
+              <h2 class="section-title">Live Test View</h2>
+              <p id="activeModelSubtitle" class="section-subtitle">No trained model active yet</p>
+            </div>
+            <div class="test-header-actions">
+              <button id="testPauseResumeBtn" class="btn-chip btn-chip-primary" type="button" disabled>Start Live</button>
+            </div>
+          </div>
+
+          <!-- Live Vision Test Stage -->
+          <div id="liveImageTestStage" class="live-test-stage">
+            <div class="camera-stage camera-stage-test">
+              <video id="testVideo" autoplay playsinline muted></video>
+              <div id="testPausedOverlay" class="stage-placeholder">
+                <span>Tap <strong>Start Live</strong> to run real-time inference</span>
+              </div>
+              <button id="flipTestCamBtn" class="cam-overlay-btn" type="button" aria-label="Flip Test Camera">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+                <span>Flip</span>
+              </button>
+              <span id="inferenceFpsBadge" class="fps-overlay-badge mono-text">Idle</span>
+            </div>
+            <div class="test-upload-row">
+              <button id="testSingleImageBtn" class="btn-secondary btn-sm-full" type="button" disabled>Test Single Photo from Files</button>
+            </div>
+          </div>
+
+          <!-- Live Audio Test Stage -->
+          <div id="liveAudioTestStage" class="live-test-stage hidden">
+            <div class="audio-stage">
+              <canvas id="testWaveCanvas" class="wave-canvas"></canvas>
+              <div class="volume-meter-row">
+                <span class="meter-label">LIVE MIC</span>
+                <div class="volume-track">
+                  <div id="testVolumeFill" class="volume-fill"></div>
+                </div>
+                <span id="audioInferenceBadge" class="meter-value">Paused</span>
+              </div>
+            </div>
+            <div class="test-upload-row">
+              <button id="testSingleAudioBtn" class="btn-secondary btn-sm-full" type="button" disabled>Test Audio File (.wav/.mp3/.m4a)</button>
+            </div>
+          </div>
+
+          <!-- Sorted Confidence Bars -->
+          <div id="predictionBarsContainer" class="prediction-bars">
+            <div class="empty-prediction-hint">Train or load a model to view real-time sorted class confidences (0%–100%).</div>
+          </div>
+        </div>
+
+        <!-- Offline IndexedDB Persistence & Export / Import -->
+        <div class="studio-card">
+          <div class="card-header-row">
+            <div>
+              <h2 class="section-title">Offline Model Vault</h2>
+              <p class="section-subtitle">Stored locally in IndexedDB • Export &amp; Import anytime</p>
+            </div>
+          </div>
+
+          <div class="save-model-row">
+            <input id="saveModelNameInput" class="studio-input" type="text" placeholder="Model name (e.g., Gestures v1)" maxlength="48" />
+            <button id="saveCurrentModelBtn" class="btn-primary" type="button" disabled>Save</button>
+          </div>
+
+          <div class="export-import-grid">
+            <button id="exportJsonBtn" class="btn-secondary" type="button" disabled>Export .JSON</button>
+            <button id="exportZipBtn" class="btn-secondary" type="button" disabled>Export .ZIP</button>
+            <button id="importModelBtn" class="btn-secondary" type="button">Import Model</button>
+          </div>
+
+          <div id="savedModelsList" class="saved-models-list">
+            <div class="empty-prediction-hint">No models saved in IndexedDB yet.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="Studio Navigation">
+      <button class="nav-tab active" type="button" data-tab="tabCollect">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
+        <span>Collect</span>
+      </button>
+      <button class="nav-tab" type="button" data-tab="tabTrain">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>Train</span>
+      </button>
+      <button class="nav-tab" type="button" data-tab="tabTest">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="1"/><rect x="12" y="8" width="3" height="10" rx="1"/><rect x="17" y="5" width="3" height="13" rx="1"/></svg>
+        <span>Test &amp; Vault</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Video-to-Frames Extraction Modal -->
+  <div id="videoExtractModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="videoModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="videoModalTitle">Extract Frames from Video</h3>
+        <button id="closeVideoModalBtn" class="icon-btn" type="button" aria-label="Close video modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="videoFileInfo" class="section-subtitle">Selected video</p>
+        <div class="param-field">
+          <label for="videoFpsRange">Extraction Rate: <strong id="videoFpsVal">3 FPS</strong> (max 60 frames)</label>
+          <input id="videoFpsRange" type="range" min="1" max="5" step="0.5" value="3" />
+        </div>
+        <p id="videoEstFramesText" class="mono-text hint-line">Estimating frames…</p>
+        <div id="videoProgressWrap" class="progress-wrap hidden">
+          <div class="progress-header">
+            <span id="videoProgressLabel">Extracting frames…</span>
+            <span id="videoProgressPct" class="mono-text">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="videoProgressFill" class="progress-fill"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="cancelVideoExtractBtn" class="btn-secondary" type="button">Cancel</button>
+        <button id="confirmVideoExtractBtn" class="btn-primary" type="button">Extract Frames</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Reusable Elements for Video/File Inputs -->
+  <video id="hiddenVideoExtractor" class="sr-only" muted playsinline preload="auto"></video>
+  <input id="hiddenImageInput" type="file" accept="image/*" multiple class="sr-only" />
+  <input id="hiddenVideoInput" type="file" accept="video/*" class="sr-only" />
+  <input id="hiddenAudioInput" type="file" accept="audio/*,.wav,.mp3,.m4a" multiple class="sr-only" />
+  <input id="hiddenTestImageInput" type="file" accept="image/*" class="sr-only" />
+  <input id="hiddenTestAudioInput" type="file" accept="audio/*,.wav,.mp3,.m4a" class="sr-only" />
+  <input id="hiddenImportModelInput" type="file" accept=".json,.zip,application/json,application/zip" class="sr-only" />
+</body>
+</html>

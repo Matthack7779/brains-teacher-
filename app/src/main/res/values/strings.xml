@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Pocket Trainer Studio</string>
+    <string name="perm_title">Hardware Access Required</string>
+    <string name="perm_subtitle">Pocket Trainer Studio runs TensorFlow.js completely on-device. Grant Camera and Microphone access to capture image, video, and audio training data directly on your phone.</string>
+    <string name="perm_camera_label">Camera</string>
+    <string name="perm_camera_desc">Capture photos, burst sequences, and run live vision testing</string>
+    <string name="perm_mic_label">Microphone</string>
+    <string name="perm_mic_desc">Record 1-second audio clips and run live spectrogram inference</string>
+    <string name="perm_grant_button">Grant Permissions &amp; Launch Studio</string>
+    <string name="perm_settings_button">Open App Settings</string>
+    <string name="perm_continue_limited">Continue with File Upload Only</string>
+    <string name="perm_status_granted">Granted</string>
+    <string name="perm_status_needed">Required</string>
+    <string name="perm_denied_notice">Some permissions were denied. You can enable them in Android Settings or continue using photo, video, and audio file uploads.</string>
+    <string name="awake_active_desc">Keep screen awake active</string>
+</resources>

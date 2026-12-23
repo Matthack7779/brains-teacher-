@@ -1,0 +1,6 @@
+{
+  "name": "Pocket Trainer Studio",
+  "description": "On-device machine learning trainer for images, video clips, and audio with TensorFlow.js, customizable architectures, and self-improving evolution mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
